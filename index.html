@@ -16,7 +16,7 @@
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
   <meta name="apple-mobile-web-app-title" content="Strike Yard">
-  <link rel="stylesheet" href="styles.css?v=d9a4c2777e">
+  <link rel="stylesheet" href="styles.css?v=6023a545ab">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -170,6 +170,7 @@
           <fieldset class="lines"><legend>Money out</legend><div id="week-expense"></div><p class="hint" id="week-staff" hidden>Pay wages on the Staff screen.</p></fieldset>
         </div>
         <fieldset class="field"><legend>Paid by</legend><div class="chips" id="week-methods"></div></fieldset>
+        <div class="field"><label for="week-note">Note</label><input id="week-note" maxlength="200" autocomplete="off"></div>
         <dl class="sums large" id="week-sums"></dl>
         <p class="error" id="week-error" role="alert"></p>
         <div class="week-actions"><button type="submit" class="button save">Save week</button><button type="button" class="button" id="week-cancel">Cancel</button></div>
@@ -243,6 +244,7 @@
         </select>
       </div>
       <dl class="sums large" id="month-sums"></dl>
+      <p class="week-note" id="week-note-shown" hidden></p>
       <button type="button" class="button week-button" id="summary-week" hidden></button>
       <p class="hint" id="compare" hidden></p>
       <p class="hint" id="shared-hint" hidden></p>
@@ -273,6 +275,6 @@
 
   <div class="toast" id="toast" hidden><span id="toast-text" role="status"></span><button type="button" id="undo">Undo</button></div>
   <script src="cloud-store.js?v=4d50309a93"></script>
-  <script src="app.js?v=e450ca81f3"></script>
+  <script src="app.js?v=4244b448e9"></script>
 </body>
 </html>

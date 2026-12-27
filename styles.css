@@ -187,9 +187,11 @@ footer { max-width: 1040px; margin: -80px auto 0; padding: 0 24px 90px; text-ali
 .line input::placeholder { opacity: .45; }
 #week-form .chips { --tone: var(--ink); --on-tone: var(--on-ink); }
 #week-form .save { --tone: var(--in); padding: 0 32px; }
+#week-form .chips + .field, #week-form fieldset + .field { margin-top: 20px; }
 .week-actions { display: flex; gap: 12px; margin-top: 12px; }
 .week-actions .button { min-height: 56px; }
 .week-button { margin: 0 0 24px; }
+.week-note { max-width: 65ch; margin: 0 0 16px; overflow-wrap: anywhere; }
 .owed-total { font-size: 1.5rem; font-weight: 700; }
 .settle { display: grid; gap: 14px; padding: 8px 8px 20px; }
 .settle > div:last-child { display: flex; justify-content: space-between; gap: 10px; }

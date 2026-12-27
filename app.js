@@ -117,7 +117,7 @@
     return next;
   }
 
-  // Where the shared copy lives: this site's own server, or GitHub on the GitHub Pages copy.
+  // Where the shared copy lives: this site's own server, or Firebase on the GitHub Pages copy.
   const serverStore = {
     async load() {
       const response = await fetch('/api/state', { headers: { accept: 'application/json' } });
@@ -352,9 +352,12 @@
     .map(x => x.t);
 
   function rows(items) {
+    // A week's note is kept on each of its entries, but one mention in a list is enough.
+    const noted = new Set();
+    const noteOf = t => { if (t.weekOf && noted.has(t.weekOf)) return ''; if (t.weekOf && t.notes) noted.add(t.weekOf); return t.notes; };
     return `<ul class="rows">${items.map(t => {
       const title = !t.description || t.description === t.category ? short(t.category) : t.description;
-      const detail = [t.weekOf ? `Whole week, ${periodName('week', t.weekOf)}` : '', title === short(t.category) ? '' : short(t.category), short(t.method), t.photos?.length ? 'Photo' : '', t.notes, t.reference].filter(Boolean).join(' · ');
+      const detail = [t.weekOf ? `Whole week, ${periodName('week', t.weekOf)}` : '', title === short(t.category) ? '' : short(t.category), short(t.method), t.photos?.length ? 'Photo' : '', noteOf(t), t.reference].filter(Boolean).join(' · ');
       return `<li><button type="button" class="row" data-edit="${esc(t.id)}"><span>${esc(title)}<small>${esc(detail)}</small></span><b class="${t.type === 'income' ? 'is-in' : 'is-out'}">${signed(t)}</b></button></li>`;
     }).join('')}</ul>`;
   }
@@ -659,7 +662,8 @@
   const lineId = (first, type, category) => `w${first}-${type}-${category.toLowerCase().replace(/[^a-z]+/g, '-')}`;
   const weekInputs = () => [...document.querySelectorAll('#view-week [data-category]')];
   const weekMethod = () => document.querySelector('input[name="week-method"]:checked').value;
-  const weekDirty = () => weekInputs().some(input => readAmount(input) !== (week.opened[input.id] ?? ''));
+  const weekNote = first => weekLines(first).find(t => t.notes)?.notes ?? '';
+  const weekDirty = () => $('week-note').value.trim() !== week.note || weekInputs().some(input => readAmount(input) !== (week.opened[input.id] ?? ''));
 
   // The week that has just ended, or this week once it reaches Saturday.
   function lastFullWeek() {
@@ -670,7 +674,8 @@
   function fillWeek(first) {
     const lines = weekLines(first);
     const methods = new Set(lines.map(t => t.method));
-    week = { first, opened: {}, method: methods.size === 1 ? [...methods][0] : MIXED };
+    week = { first, opened: {}, note: weekNote(first), method: methods.size === 1 ? [...methods][0] : MIXED };
+    $('week-note').value = week.note;
     for (const type of ['income', 'expense']) {
       const names = Object.keys(CATEGORIES[type]).filter(name => name !== 'Staff wages' || !data.staff.length || lines.some(t => t.category === name));
       $(`week-${type}`).innerHTML = names.map(name => {
@@ -693,7 +698,7 @@
   function moveWeek(count) {
     const next = shift('week', week.first, count);
     if (weekDirty()) {
-      const typed = weekInputs().map(input => [input.id, input.value]);
+      const typed = [$('week-note'), ...weekInputs()].map(input => [input.id, input.value]);
       if (!Object.keys(week.opened).length && !weekLines(next).length) {
         // Both weeks are empty, so keep what was typed: the wrong week was showing.
         fillWeek(next);
@@ -727,6 +732,9 @@
     const end = endOf('week', first);
     const method = weekMethod();
     const existing = weekLines(first);
+    const typedNote = $('week-note').value.trim();
+    const renoted = typedNote !== week.note;
+    const note = renoted ? typedNote : weekNote(first);
     const ops = [], undo = [];
     for (const input of weekInputs()) {
       const { type, category } = input.dataset;
@@ -734,12 +742,12 @@
       const typed = readAmount(input);
       const amount = typed === (opened[input.id] ?? '') ? Number(old?.amount ?? 0) : Number(typed);
       const how = old && method === week.method ? old.method : method;
-      if (amount === Number(old?.amount ?? 0) && (!old || how === old.method)) continue;
+      if (amount === Number(old?.amount ?? 0) && (!old || (how === old.method && !renoted))) continue;
       const id = old?.id ?? lineId(first, type, category);
       undo.push(old ? { in: 'transactions', item: old } : { in: 'transactions', id });
       ops.push(amount ? { in: 'transactions', item: {
-        reference: '', notes: '', description: category, ledger: CATEGORIES[type][category], ...old,
-        id, date: end < today ? end : today, type, category, amount, method: how, weekOf: first,
+        reference: '', description: category, ledger: CATEGORIES[type][category], ...old,
+        id, notes: note, date: end < today ? end : today, type, category, amount, method: how, weekOf: first,
       } } : { in: 'transactions', id });
     }
     if (!ops.length) {
@@ -1057,6 +1065,8 @@
     $('month-title').textContent = periodName(period, start);
     $('month-next').disabled = start >= startOf(period, today);
     $('month-sums').innerHTML = sums(items);
+    $('week-note-shown').textContent = period === 'week' ? weekNote(start) : '';
+    $('week-note-shown').hidden = !$('week-note-shown').textContent;
     $('summary-week').hidden = period !== 'week';
     $('summary-week').textContent = weekLines(start).length ? 'Change whole-week totals' : 'Add totals for this week';
     renderComparison(all, items);

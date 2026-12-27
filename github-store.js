@@ -1,6 +1,7 @@
 /* Keeps the ledger in a private GitHub repository, for the copy of the site on GitHub Pages.
-   The page itself is public and holds no records. Each device keeps a GitHub key that can
-   only open the records repository, and sends it to api.github.com and nowhere else. */
+   The page itself is public and holds no records. It carries a GitHub key, locked with the
+   owners' password (lock.json), that can only open the records repository. Anyone can download
+   lock.json and guess at it, so the password's strength is what protects the records. */
 (() => {
   'use strict';
 
@@ -86,6 +87,48 @@
     return seen.get(id);
   }
 
+  /* ---------- The password ---------- */
+
+  const ROUNDS = 3000000;
+  const bytes = text => Uint8Array.from(atob(text), c => c.charCodeAt(0));
+  const text64 = data => btoa(String.fromCharCode(...new Uint8Array(data)));
+
+  async function passwordKey(password, salt, rounds) {
+    const raw = await crypto.subtle.importKey('raw', new TextEncoder().encode(password.normalize('NFKC')), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: rounds }, raw, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+
+  async function lock(key, password) {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await passwordKey(password, salt, ROUNDS), new TextEncoder().encode(key));
+    return JSON.stringify({ rounds: ROUNDS, salt: text64(salt), iv: text64(iv), data: text64(data) });
+  }
+
+  // Gives the key, or null when the password is wrong.
+  async function unlock(locked, password) {
+    const opener = await passwordKey(password, bytes(locked.salt), locked.rounds);
+    try {
+      return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(locked.iv) }, opener, bytes(locked.data)));
+    } catch { return null; }
+  }
+
+  // The locked key is public, so it must open the records repository and nothing else.
+  async function checkForSetup(key) {
+    if (!key.startsWith('github_pat_')) return 'Use a fine-grained key, which starts with "github_pat_". Other keys can open your whole GitHub account.';
+    const problem = await check(key);
+    if (problem) return problem;
+    const others = await fetch(`${API}/user/repos?visibility=private&per_page=100`, { cache: 'no-store', headers: { accept: 'application/vnd.github+json', authorization: `Bearer ${key}` } });
+    if (others.ok && (await others.json()).some(repo => repo.full_name.toLowerCase() !== `${OWNER}/${REPO}`.toLowerCase())) {
+      return `That key can open other private repositories too. Make one that is limited to ${REPO}.`;
+    }
+    const content = btoa('Strike Yard Ledger records. The ledger site writes these files.\n');
+    const written = await call('/contents/README.md', { method: 'PUT', body: JSON.stringify({ message: 'Set up the ledger', content }) }, key);
+    // 422 means the note is already there, so the key was allowed to write.
+    if (written.ok || written.status === 422 || written.status === 409) return '';
+    return written.status === 403 || written.status === 404 ? 'That key can read but not save. Give it "Contents: Read and write".' : 'GitHub is not answering. Try again in a minute.';
+  }
+
   /* ---------- Connecting a device ---------- */
 
   async function check(key) {
@@ -99,27 +142,27 @@
     return '';
   }
 
-  function connect(done) {
-    if (document.getElementById('connect')) return;
+  const get = id => document.getElementById(id);
+
+  function openSection(html) {
+    get('connect')?.remove();
     const section = document.createElement('section');
     section.id = 'connect';
     section.className = 'narrow connect';
-    section.innerHTML = `
-      <h1>${login ? 'Your key stopped working' : 'Open your ledger'}</h1>
-      <p class="hint">${login ? 'Make a new key on GitHub and paste it here. Nothing on this device is lost.' : 'You only do this once on each phone or computer.'}</p>
+    section.innerHTML = html;
+    document.body.classList.add('is-locked');
+    document.querySelector('.top').after(section);
+    return section;
+  }
+
+  function connect(done) {
+    if (get('connect')) return;
+    const section = openSection(`
+      <h1>${login ? 'Enter the password again' : 'Open your ledger'}</h1>
+      <p class="hint">${login ? 'The password or its key was changed. Nothing on this device is lost.' : 'You only do this once on each phone or computer.'}</p>
       <form class="settle" id="connect-form" novalidate>
         <div class="field"><label for="connect-name">Your name</label><input id="connect-name" autocomplete="username" maxlength="40"></div>
-        <div class="field"><label for="connect-key">Your key</label><input id="connect-key" type="password" autocomplete="current-password" spellcheck="false"></div>
-        <details>
-          <summary>How to get a key</summary>
-          <ol>
-            <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">Open the new key page</a> on GitHub.</li>
-            <li>Give it a name, such as "Ledger phone", and the longest expiry you are comfortable with.</li>
-            <li>Under Repository access, choose <b>Only select repositories</b> and pick <b>${REPO}</b>.</li>
-            <li>Under Permissions, add <b>Contents</b> and set it to <b>Read and write</b>.</li>
-            <li>Generate it, then copy and paste it above. Treat it like a password.</li>
-          </ol>
-        </details>
+        <div class="field"><label for="connect-password">Password</label><input id="connect-password" type="password" autocomplete="current-password"></div>
         <details>
           <summary>Bring entries from the old site</summary>
           <p class="hint">Only for the first device, before anything has been added here. Choose the file you saved from the old site.</p>
@@ -127,23 +170,23 @@
         </details>
         <p class="error" id="connect-error" role="alert"></p>
         <button type="submit" class="button primary">Open ledger</button>
-      </form>`;
-    document.body.classList.add('is-locked');
-    document.querySelector('.top').after(section);
-    const get = id => document.getElementById(id);
+      </form>
+      <button type="button" class="link" id="setup-open">Set or change the password</button>`);
     get('connect-name').value = login?.name ?? '';
+    get('setup-open').addEventListener('click', () => setup(done));
 
     get('connect-form').addEventListener('submit', async event => {
       event.preventDefault();
       const button = event.target.querySelector('[type=submit]');
       const name = get('connect-name').value.trim();
-      const key = get('connect-key').value.trim();
+      const password = get('connect-password').value;
       const file = get('connect-file').files[0];
       const fail = message => { get('connect-error').textContent = message; button.disabled = false; button.textContent = 'Open ledger'; };
       if (!name) { fail('Enter your name.'); return; }
-      if (!key) { fail('Paste your key.'); return; }
+      if (!password) { fail('Enter the password.'); return; }
       button.disabled = true;
       button.textContent = 'Opening…';
+      get('connect-error').textContent = '';
       const before = login;
       try {
         let old = null;
@@ -151,8 +194,13 @@
           try { old = JSON.parse(await file.text()); old = old.state ?? old; } catch { old = null; }
           if (!Array.isArray(old?.transactions)) { fail('That file is not from the old ledger.'); return; }
         }
+        const response = await fetch('lock.json', { cache: 'no-store' });
+        if (response.status === 404) { fail('The password has not been set up yet.'); return; }
+        if (!response.ok) { fail('The site is not answering. Try again in a minute.'); return; }
+        const key = await unlock(await response.json(), password);
+        if (!key) { fail('That password is not right.'); return; }
         const problem = await check(key);
-        if (problem) { fail(problem); return; }
+        if (problem) { fail(problem.startsWith('GitHub did not accept') ? 'The password is right, but its GitHub key has expired or was deleted. Set the password again with a new key.' : problem); return; }
         login = { name, key };
         if (old) {
           const current = await load();
@@ -161,15 +209,63 @@
           if (await save(old, null, 'Moved from the old site') !== 'ok') { login = before; fail('The old entries could not be saved. Try again.'); return; }
         }
         localStorage.setItem(SAVED, JSON.stringify(login));
-      } catch { login = before; fail('No connection to GitHub. Check your internet and try again.'); return; }
+      } catch { login = before; fail('No connection. Check your internet and try again.'); return; }
       section.remove();
       document.body.classList.remove('is-locked');
       done();
     });
   }
 
+  function setup(done) {
+    openSection(`
+      <h1>Set the password</h1>
+      <p class="hint">One owner does this once. Everyone else only needs the password.</p>
+      <form class="settle" id="setup-form" novalidate>
+        <ol>
+          <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">Open the new key page</a> on GitHub, name the key "Ledger", and choose how long it lasts.</li>
+          <li>Under Repository access, choose <b>Only select repositories</b> and pick <b>${REPO}</b>.</li>
+          <li>Under Permissions, add <b>Contents</b> and set it to <b>Read and write</b>.</li>
+          <li>Generate the key, copy it, and paste it here.</li>
+        </ol>
+        <div class="field"><label for="setup-key">GitHub key</label><input id="setup-key" type="password" autocomplete="off" spellcheck="false"></div>
+        <div class="field"><label for="setup-password">New password</label><input id="setup-password" type="password" autocomplete="new-password"></div>
+        <div class="field"><label for="setup-again">New password again</label><input id="setup-again" type="password" autocomplete="new-password"></div>
+        <p class="hint">Anyone on the internet can try to guess this, as many times as they like. Four or more unrelated words are strong. Your business name with numbers is easy to guess.</p>
+        <p class="error" id="setup-error" role="alert"></p>
+        <button type="submit" class="button primary">Lock the key</button>
+      </form>
+      <div id="setup-result" hidden>
+        <p>Done. This is your key, locked with the password. It has to be published with the site before the password works.</p>
+        <div class="field"><label for="setup-locked">Locked key</label><textarea id="setup-locked" rows="5" readonly></textarea></div>
+        <p class="hint">If you are changing the password, delete the old key on GitHub too. Until you do, the old password still opens it.</p>
+      </div>
+      <button type="button" class="link" id="setup-back">Back</button>`);
+    get('setup-back').addEventListener('click', () => { get('connect').remove(); connect(done); });
+
+    get('setup-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const button = event.target.querySelector('[type=submit]');
+      const key = get('setup-key').value.trim();
+      const password = get('setup-password').value;
+      const fail = message => { get('setup-error').textContent = message; button.disabled = false; button.textContent = 'Lock the key'; };
+      if (!key) { fail('Paste the GitHub key.'); return; }
+      if (password.length < 12) { fail('Use at least 12 characters.'); return; }
+      if (password !== get('setup-again').value) { fail('The two passwords are different.'); return; }
+      button.disabled = true;
+      button.textContent = 'Checking…';
+      get('setup-error').textContent = '';
+      try {
+        const problem = await checkForSetup(key);
+        if (problem) { fail(problem); return; }
+        get('setup-locked').value = await lock(key, password);
+      } catch { fail('No connection to GitHub. Check your internet and try again.'); return; }
+      event.target.remove();
+      get('setup-result').hidden = false;
+    });
+  }
+
   function disconnect(unsaved) {
-    if (!confirm(unsaved ? 'Some entries on this device are not saved online yet and will be lost. Disconnect anyway?' : 'Disconnect this device? Your records stay safe on GitHub. You will need a key to open them here again.')) return;
+    if (!confirm(unsaved ? 'Some entries on this device are not saved online yet and will be lost. Disconnect anyway?' : 'Disconnect this device? Your records stay safe on GitHub. You will need the password to open them here again.')) return;
     Object.keys(localStorage).filter(key => key.startsWith('strike-yard')).forEach(key => localStorage.removeItem(key));
     indexedDB.deleteDatabase('strike-yard-photos');
     location.reload();

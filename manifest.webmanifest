@@ -1,0 +1,13 @@
+{
+  "name": "Strike Yard Ledger",
+  "short_name": "Strike Yard",
+  "description": "Money in and money out for Strike Yard.",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#f8faf9",
+  "theme_color": "#0b5a33",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

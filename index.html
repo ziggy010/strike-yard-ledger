@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; connect-src https://api.github.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <meta name="ledger-owner" content="ziggy010">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Money in and money out for Strike Yard.">
+  <title>Strike Yard Ledger</title>
+  <link rel="icon" href="favicon.svg">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
+  <meta name="apple-mobile-web-app-title" content="Strike Yard">
+  <link rel="stylesheet" href="styles.css?v=a6585d2239">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="top">
+    <strong class="brand">Strike Yard</strong>
+    <nav class="tabs" aria-label="Screens">
+      <button type="button" data-view="today" aria-current="page">Today</button>
+      <button type="button" data-view="entries">Entries</button>
+      <button type="button" data-view="unpaid">Unpaid <span class="count" id="unpaid-count" hidden></span></button>
+      <button type="button" data-view="staff">Staff <span class="count" id="staff-count" hidden></span></button>
+      <button type="button" data-view="summary">Summary</button>
+    </nav>
+    <div class="sync" id="sync" role="status"></div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <div class="notice" id="sample-notice" hidden>
+      <p id="sample-text"></p>
+      <button type="button" class="button" id="remove-samples">Remove examples</button>
+    </div>
+
+    <div class="notice" id="bills" hidden>
+      <p>Not added yet this month:</p>
+      <div class="chips" id="bill-list"></div>
+    </div>
+
+    <section class="view today" id="view-today">
+      <form class="entry" id="entry-form" data-type="income" novalidate>
+        <div class="form-head">
+          <h1 id="form-title">Add an entry</h1>
+          <button type="button" class="link" id="open-week">Add a whole week</button>
+        </div>
+
+        <fieldset class="switch">
+          <legend class="sr-only">Money in or money out</legend>
+          <label><input type="radio" name="type" value="income" checked><span>Money in</span></label>
+          <label><input type="radio" name="type" value="expense"><span>Money out</span></label>
+        </fieldset>
+
+        <div class="field" id="repeats" hidden>
+          <p class="legend">Add again</p>
+          <div class="chips" id="repeat-list"></div>
+        </div>
+
+        <div class="field">
+          <label for="amount">How much?</label>
+          <div class="amount"><span aria-hidden="true">Rs</span><input id="amount" inputmode="numeric" autocomplete="off" placeholder="0" maxlength="14" aria-describedby="amount-error"></div>
+          <p class="error" id="amount-error" role="alert"></p>
+        </div>
+
+        <fieldset class="field" aria-describedby="category-error">
+          <legend id="category-legend">What for?</legend>
+          <div class="chips" id="categories"></div>
+          <p class="error" id="category-error" role="alert"></p>
+          <p class="hint staff-hint" id="staff-hint" hidden>Paying someone on your staff list? <button type="button" class="link" id="go-staff">Use the Staff screen</button> so they are marked as paid.</p>
+        </fieldset>
+
+        <fieldset class="field">
+          <legend>Paid by</legend>
+          <div class="chips" id="methods"></div>
+        </fieldset>
+
+        <div class="field" id="person-field" hidden>
+          <label for="person" id="person-label">Who owes you?</label>
+          <input id="person" maxlength="60" autocomplete="off" list="people" aria-describedby="person-error">
+          <datalist id="people"></datalist>
+          <p class="error" id="person-error" role="alert"></p>
+        </div>
+
+        <div class="field" id="photo-field" hidden>
+          <div class="photos" id="photos"></div>
+          <label class="button photo-button"><input type="file" id="photo-input" accept="image/*" multiple class="sr-only"><span id="photo-label">Add photo of the bill</span></label>
+          <p class="error" id="photo-error" role="alert"></p>
+        </div>
+
+        <details id="more-fields">
+          <summary>Note, date and more</summary>
+          <div class="more-fields">
+        <div class="field">
+          <label for="note">Note</label>
+          <input id="note" maxlength="80" autocomplete="off">
+        </div>
+
+        <div class="pair">
+          <div class="field">
+            <label for="date">Date</label>
+            <input id="date" type="date" required>
+          </div>
+          <div class="field">
+            <label for="side">Part of business</label>
+            <select id="side">
+              <option value="games">Games</option>
+              <option value="garden">Beer garden</option>
+              <option value="general">Shared</option>
+            </select>
+          </div>
+        </div>
+          </div>
+        </details>
+
+        <button class="button save" id="save" type="submit">Save</button>
+        <div class="edit-actions" id="edit-actions" hidden>
+          <button type="button" class="button" id="cancel-edit">Cancel</button>
+          <button type="button" class="button danger" id="delete-entry">Delete entry</button>
+        </div>
+      </form>
+
+      <div class="day">
+        <div class="stepper">
+          <button type="button" id="day-prev" aria-label="Previous day">‹</button>
+          <h2 id="day-title" aria-live="polite"></h2>
+          <button type="button" id="day-next" aria-label="Next day">›</button>
+        </div>
+        <dl class="sums" id="day-sums"></dl>
+        <p class="hint by-method" id="day-methods"></p>
+        <div id="day-list"></div>
+        <div id="day-week" hidden><h3>Whole week totals</h3><p class="hint">Not part of this day's totals or cash check.</p><div id="day-week-list"></div></div>
+
+        <form class="till" id="till-form" novalidate>
+          <h3>Check the cash</h3>
+          <p id="till-expected"></p>
+          <div class="till-row">
+            <div class="field">
+              <label for="counted">Cash you counted</label>
+              <input id="counted" inputmode="numeric" autocomplete="off" placeholder="0" maxlength="14">
+            </div>
+            <button class="button" type="submit">Save count</button>
+          </div>
+          <p class="till-result" id="till-result" role="status"></p>
+        </form>
+        <button type="button" class="button share" id="share">Send this day to your partner</button>
+      </div>
+    </section>
+
+    <section class="view" id="view-week" hidden>
+      <form id="week-form" novalidate>
+        <div class="view-head">
+          <h1>Whole week</h1>
+          <div class="stepper">
+            <button type="button" id="week-prev" aria-label="Previous week">‹</button>
+            <h2 id="week-title" aria-live="polite"></h2>
+            <button type="button" id="week-next" aria-label="Next week">›</button>
+          </div>
+        </div>
+        <p class="hint">Type the week's total for each thing. Leave the rest empty.</p>
+        <p class="hint strong" id="week-already" hidden></p>
+        <p class="hint" id="week-month" hidden></p>
+        <div class="breakdown week-grid">
+          <fieldset class="lines"><legend>Money in</legend><div id="week-income"></div><p class="hint">Only know the total? Put it in Other.</p></fieldset>
+          <fieldset class="lines"><legend>Money out</legend><div id="week-expense"></div><p class="hint" id="week-staff" hidden>Pay wages on the Staff screen.</p></fieldset>
+        </div>
+        <fieldset class="field"><legend>Paid by</legend><div class="chips" id="week-methods"></div></fieldset>
+        <dl class="sums large" id="week-sums"></dl>
+        <p class="error" id="week-error" role="alert"></p>
+        <div class="week-actions"><button type="submit" class="button save">Save week</button><button type="button" class="button" id="week-cancel">Cancel</button></div>
+      </form>
+    </section>
+
+    <section class="view" id="view-entries" hidden>
+      <div class="view-head">
+        <h1>Entries</h1>
+        <button type="button" class="button" id="export">Download for Excel</button>
+      </div>
+      <div class="filters">
+        <input id="search" type="search" placeholder="Search" aria-label="Search entries">
+        <select id="type-filter" aria-label="Show">
+          <option value="all">In and out</option>
+          <option value="income">Money in</option>
+          <option value="expense">Money out</option>
+          <option value="photo">With a photo</option>
+        </select>
+      </div>
+      <div id="entry-list"></div>
+      <button type="button" class="button more" id="more" hidden>Show older entries</button>
+    </section>
+
+    <section class="view" id="view-unpaid" hidden>
+      <div class="view-head">
+        <h1>Unpaid</h1>
+        <button type="button" class="button" id="add-unpaid">Add unpaid</button>
+      </div>
+      <div class="breakdown unpaid">
+        <div><h2>Owed to you</h2><div id="owed-in"></div></div>
+        <div><h2>You owe</h2><div id="owed-out"></div></div>
+      </div>
+    </section>
+
+    <section class="view narrow" id="view-staff" hidden>
+      <div class="view-head">
+        <h1>Staff wages</h1>
+        <button type="button" class="button" id="add-staff">Add person</button>
+      </div>
+      <form class="settle person-form" id="staff-form" novalidate hidden>
+        <h2 id="staff-form-title">Add person</h2>
+        <div class="field"><label for="staff-name">Name</label><input id="staff-name" maxlength="60" autocomplete="off"></div>
+        <div class="pair">
+          <div class="field"><label for="staff-pay">Wage</label><input id="staff-pay" inputmode="numeric" autocomplete="off" maxlength="14" placeholder="0"></div>
+          <div class="field"><label for="staff-every">Paid every</label><select id="staff-every"><option value="month">Month</option><option value="week">Week</option></select></div>
+        </div>
+        <p class="error" id="staff-error" role="alert"></p>
+        <div><button type="submit" class="button primary">Save person</button><button type="button" class="button" id="cancel-staff">Cancel</button></div>
+      </form>
+      <div id="staff-list"></div>
+    </section>
+
+    <section class="view" id="view-summary" hidden>
+      <div class="view-head">
+        <h1 class="sr-only">Summary</h1>
+        <fieldset class="switch small">
+          <legend class="sr-only">Show by week or month</legend>
+          <label><input type="radio" name="period" value="week"><span>Week</span></label>
+          <label><input type="radio" name="period" value="month" checked><span>Month</span></label>
+        </fieldset>
+        <div class="stepper">
+          <button type="button" id="month-prev" aria-label="Previous">‹</button>
+          <h2 id="month-title" aria-live="polite"></h2>
+          <button type="button" id="month-next" aria-label="Next">›</button>
+        </div>
+        <select id="side-filter" aria-label="Part of business">
+          <option value="all">Whole business</option>
+          <option value="games">Games only</option>
+          <option value="garden">Beer garden only</option>
+        </select>
+      </div>
+      <dl class="sums large" id="month-sums"></dl>
+      <button type="button" class="button week-button" id="summary-week" hidden></button>
+      <p class="hint" id="compare" hidden></p>
+      <p class="hint" id="shared-hint" hidden></p>
+      <div class="breakdown">
+        <div><h3>Where it came from</h3><div id="in-list"></div></div>
+        <div><h3>Where it went</h3><div id="out-list"></div></div>
+      </div>
+      <div class="weekdays" id="weekdays" hidden>
+        <h3 id="weekday-title"></h3>
+        <p class="hint" id="weekday-hint"></p>
+        <div id="weekday-list"></div>
+      </div>
+      <h3 id="periods-title"></h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col" id="periods-head"></th><th scope="col">In</th><th scope="col">Out</th><th scope="col">Left over</th></tr></thead>
+          <tbody id="months"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <footer id="footer" hidden><button type="button" class="link" id="disconnect">Disconnect this device</button></footer>
+
+  <dialog id="photo-dialog" aria-label="Bill photo">
+    <button type="button" class="button" id="photo-close">Close</button>
+    <img id="photo-full" alt="Bill photo">
+  </dialog>
+
+  <div class="toast" id="toast" hidden><span id="toast-text" role="status"></span><button type="button" id="undo">Undo</button></div>
+  <script src="github-store.js?v=5069902bce"></script>
+  <script src="app.js?v=e450ca81f3"></script>
+</body>
+</html>

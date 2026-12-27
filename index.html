@@ -2,10 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; connect-src 'self' https://api.github.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
-  <meta name="ledger-owner" content="ziggy010">
+  <meta name="ledger-project" content="strike-yard-ledger">
+  <meta name="ledger-web-key" content="AIzaSyB6S0EgB0Rct_rRJTNB0DP6Bh_PquMdAcg">
+  <meta name="ledger-account" content="owners@strikeyard.example">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <meta name="description" content="Money in and money out for Strike Yard.">
@@ -270,7 +272,7 @@
   </dialog>
 
   <div class="toast" id="toast" hidden><span id="toast-text" role="status"></span><button type="button" id="undo">Undo</button></div>
-  <script src="github-store.js?v=357aa96252"></script>
+  <script src="cloud-store.js?v=4d50309a93"></script>
   <script src="app.js?v=e450ca81f3"></script>
 </body>
 </html>

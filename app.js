@@ -8,6 +8,7 @@
   const METHODS = ['Cash', 'eSewa', 'Bank transfer', 'Card'];
   const UNPAID = 'Not paid yet';
   const MIXED = 'Mixed';
+  const SITE_METHODS = { cash: 'Cash', qr: 'QR', unknown: 'Not recorded' }; // Payments on the booking site.
   const SIDES = { games: 'Games', garden: 'Beer garden', general: 'Shared' };
 
   // Category name as stored, and the part of the business it normally belongs to.
@@ -180,6 +181,7 @@
     } catch { result = 'offline'; }
     syncing = false;
     showSync(result);
+    if (result === 'saved') void bringBookings();
   }
 
   async function syncOnce() {
@@ -211,6 +213,55 @@
     }
     return 'offline';
   }
+
+  /* ---------- Booking site ----------
+     Court payments are recorded on the booking site. Its daily totals are copied in as ordinary
+     entries, one per day, activity and payment method. The id is made from those three, so every
+     device writes the same entry, and a correction over there changes it here. */
+
+  const BOOKINGS_FROM = '2026-12-27';
+  const BOOKINGS_EVERY = 5 * 60_000;
+  const SITE_KINDS = { futsal: 'Futsal booking', pickleball: 'Pickleball booking', other: 'Other income' };
+  let bookingsNext = 0;
+  let bookingsBusy = false;
+  let bookingsFailed = false;
+
+  async function bringBookings() {
+    if (!store.bookings || bookingsBusy || Date.now() < bookingsNext) return;
+    bookingsBusy = true;
+    const recent = addDays(today, -60);
+    const from = recent > BOOKINGS_FROM ? recent : BOOKINGS_FROM;
+    const to = today;
+    const lines = await store.bookings(from, to).catch(() => null);
+    bookingsBusy = false;
+    bookingsNext = Date.now() + (lines ? BOOKINGS_EVERY : 60_000);
+    bookingsFailed = !lines;
+    renderBookingsNote();
+    if (!lines) return;
+
+    const ops = [];
+    const old = new Map(data.transactions.filter(t => t.fromBookings && t.date >= from && t.date <= to).map(t => [t.id, t]));
+    for (const { date, kind, method, amount } of lines) {
+      const category = SITE_KINDS[kind];
+      if (!category || !SITE_METHODS[method] || !isDate(date) || date < from || date > to || !(amount > 0)) continue;
+      const id = `b${date}-${kind}-${method}`;
+      const known = old.get(id);
+      old.delete(id);
+      if (known?.amount === amount) continue;
+      ops.push({ in: 'transactions', item: {
+        id, date, type: 'income', category, description: category, amount, method: SITE_METHODS[method],
+        ledger: CATEGORIES.income[category], reference: '', notes: 'From booking site', fromBookings: true,
+      } });
+    }
+    for (const id of old.keys()) ops.push({ in: 'transactions', id });
+    if (ops.length) change(ops, 'Updated from booking site');
+  }
+
+  // Typing a court sale by hand as well would count it twice.
+  const isSiteSale = (type, category, date) => Boolean(store.bookings) && type === 'income' && date >= BOOKINGS_FROM
+    && (category === SITE_KINDS.futsal || category === SITE_KINDS.pickleball);
+
+  function renderBookingsNote() { $('bookings-note').hidden = !bookingsFailed || day < BOOKINGS_FROM; }
 
   /* ---------- Bill photos ----------
      A photo is shrunk on the phone and kept in its own small database there until the server
@@ -382,9 +433,10 @@
     $('day-next').disabled = day >= today;
     $('day-sums').innerHTML = sums(items);
     $('day-list').innerHTML = items.length ? rows(items) : `<p class="empty">${loaded ? 'Nothing added for this day yet.' : 'Loading…'}</p>`;
-    const byMethod = METHODS.map(name => [name, items.filter(t => (name === 'Cash' ? isCash(t) : t.method === name))]).filter(([, group]) => group.length);
+    const byMethod = [...METHODS, SITE_METHODS.qr, SITE_METHODS.unknown].map(name => [name, items.filter(t => (name === 'Cash' ? isCash(t) : t.method === name))]).filter(([, group]) => group.length);
     $('day-methods').textContent = byMethod.map(([name, group]) => `${short(name)} ${money(total(group, 'income') - total(group, 'expense'))}`).join(' · ');
     $('share').hidden = !items.length;
+    renderBookingsNote();
     renderTill();
     renderRepeats();
     renderBills();
@@ -394,7 +446,7 @@
   function repeats(type) {
     const since = addDays(today, -60);
     const found = new Map();
-    data.transactions.filter(t => t.type === type && t.date >= since && !t.staffId && !t.weekOf && !isSample(t)).forEach(t => {
+    data.transactions.filter(t => t.type === type && t.date >= since && !t.staffId && !t.weekOf && !t.fromBookings && !isSample(t)).forEach(t => {
       const key = [t.category, t.amount, t.method, t.ledger].join('|');
       const entry = found.get(key) ?? { t, count: 0 };
       entry.count++;
@@ -454,7 +506,7 @@
     navigator.clipboard.writeText(text).then(() => toast('Copied. Paste it into a message.'), () => toast('Could not copy on this device.'));
   }
 
-  const isCash = t => !METHODS.includes(t.method) || t.method === 'Cash';
+  const isCash = t => t.method === 'Cash' || ![...METHODS, SITE_METHODS.qr, SITE_METHODS.unknown].includes(t.method);
   function expectedCash() {
     const cash = data.transactions.filter(t => t.date === day && !t.weekOf && isCash(t));
     return total(cash, 'income') - total(cash, 'expense');
@@ -540,6 +592,7 @@
 
   function showStaffHint() {
     $('staff-hint').hidden = Boolean(editing) || !data.staff.length || picked('category') !== 'Staff wages';
+    $('site-hint').hidden = !isSiteSale(picked('type'), picked('category'), $('date').value);
   }
 
   function showPerson() {
@@ -580,6 +633,7 @@
 
   function labelSave() {
     showWhen();
+    showStaffHint();
     const amount = Number(readAmount($('amount')));
     const date = $('date').value;
     const words = picked('type') === 'income' ? 'in' : 'out';
@@ -614,6 +668,7 @@
     const t = data.transactions.find(x => x.id === id);
     if (!t) return;
     if (t.weekOf) { openWeek(t.weekOf); return; }
+    if (t.fromBookings) { toast('This comes from the booking site. Change it there and it will update here.'); return; }
     returnTo = view;
     editing = t;
     choosingDay = false;

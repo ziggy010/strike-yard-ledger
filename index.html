@@ -2,12 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://www.strikeyard.com.np; manifest-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
   <meta name="ledger-project" content="strike-yard-ledger">
   <meta name="ledger-web-key" content="AIzaSyB6S0EgB0Rct_rRJTNB0DP6Bh_PquMdAcg">
   <meta name="ledger-account" content="owners@strikeyard.example">
+  <meta name="ledger-bookings" content="https://www.strikeyard.com.np">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <meta name="description" content="Money in and money out for Strike Yard.">
@@ -84,6 +85,7 @@
           <div class="chips" id="categories"></div>
           <p class="error" id="category-error" role="alert"></p>
           <p class="hint staff-hint" id="staff-hint" hidden>Paying someone on your staff list? <button type="button" class="link" id="go-staff">Use the Staff screen</button> so they are marked as paid.</p>
+          <p class="hint staff-hint" id="site-hint" hidden>Paid bookings come in from the booking site by themselves. Adding one here counts it twice.</p>
         </fieldset>
 
         <fieldset class="field">
@@ -138,6 +140,7 @@
         </div>
         <dl class="sums" id="day-sums"></dl>
         <p class="hint by-method" id="day-methods"></p>
+        <p class="hint strong" id="bookings-note" hidden>The booking site is not answering, so court sales may be missing or out of date.</p>
         <div id="day-list"></div>
         <div id="day-week" hidden><h3>Whole week totals</h3><p class="hint">Not part of this day's totals or cash check.</p><div id="day-week-list"></div></div>
 
@@ -279,7 +282,7 @@
   </dialog>
 
   <div class="toast" id="toast" hidden><span id="toast-text" role="status"></span><button type="button" id="undo">Undo</button></div>
-  <script src="cloud-store.js?v=4d50309a93"></script>
-  <script src="app.js?v=cf3c442633"></script>
+  <script src="cloud-store.js?v=e6a3dafca9"></script>
+  <script src="app.js?v=cd511f5979"></script>
 </body>
 </html>

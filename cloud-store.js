@@ -9,6 +9,7 @@
   const PROJECT = setting('project');
   const WEB_KEY = setting('web-key');
   const ACCOUNT = setting('account');
+  const BOOKING_SITE = setting('bookings');
   const LOGIN_API = 'https://identitytoolkit.googleapis.com';
   const TOKEN_API = 'https://securetoken.googleapis.com';
   const DATA_API = 'https://firestore.googleapis.com';
@@ -138,6 +139,15 @@
     return seen.get(id);
   }
 
+  // Daily totals from the booking site, which checks this same sign-in. Gives null when it can't be reached.
+  async function bookings(from, to) {
+    const token = await getPass();
+    if (!token) return null;
+    const response = await fetch(`${BOOKING_SITE}/api/ledger/totals?from=${from}&to=${to}`, { cache: 'no-store', headers: { authorization: `Bearer ${token}` } });
+    const result = response.ok ? await response.json() : null;
+    return Array.isArray(result?.lines) ? result.lines : null;
+  }
+
   /* ---------- Signing in ---------- */
 
   const get = id => document.getElementById(id);
@@ -227,5 +237,5 @@
     location.reload();
   }
 
-  window.ledgerStore = { load, save, putPhoto, photo, connect, disconnect };
+  window.ledgerStore = { load, save, putPhoto, photo, bookings, connect, disconnect };
 })();

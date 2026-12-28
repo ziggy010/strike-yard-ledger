@@ -334,6 +334,7 @@
   let view = 'today';
   let today = todayKey();
   let day = today;
+  let choosingDay = false; // "Another day" was tapped, so keep its date box open.
   let period = 'month';
   let start = startOf(period, today);
   let editing = null;
@@ -506,6 +507,11 @@
     labelSave();
   }
 
+  function stepDay(key) {
+    if (!editing) choosingDay = false;
+    setDay(key);
+  }
+
   /* ---------- Entry form ---------- */
 
   const picked = name => form.querySelector(`input[name="${name}"]:checked`)?.value ?? '';
@@ -542,7 +548,38 @@
     $('person-error').textContent = '';
   }
 
+  // Matches the day buttons to the form's date.
+  function showWhen() {
+    const date = $('date').value;
+    const when = choosingDay || !date ? 'other' : date === today ? 'today' : date === addDays(today, -1) ? 'yesterday' : 'other';
+    document.querySelector(`input[name="when"][value="${when}"]`).checked = true;
+    $('date').hidden = when !== 'other';
+    $('date').max = today;
+  }
+
+  function pickWhen(when) {
+    choosingDay = when === 'other';
+    $('date-error').textContent = '';
+    if (choosingDay) {
+      $('date').value = '';
+      labelSave();
+      $('date').focus();
+      try { $('date').showPicker(); } catch { /* The box can still be tapped or typed in. */ }
+      return;
+    }
+    pickDate(when === 'today' ? today : addDays(today, -1));
+  }
+
+  // Shows that day's list too, so it is clear what has already been added.
+  function pickDate(date) {
+    $('date').value = date;
+    $('date-error').textContent = '';
+    if (!editing && isDate(date) && date > '2000' && date <= today) setDay(date);
+    else labelSave();
+  }
+
   function labelSave() {
+    showWhen();
     const amount = Number(readAmount($('amount')));
     const date = $('date').value;
     const words = picked('type') === 'income' ? 'in' : 'out';
@@ -553,6 +590,8 @@
 
   function resetForm(type = 'income') {
     editing = null;
+    choosingDay = false;
+    $('date-error').textContent = '';
     $('form-title').textContent = 'Add an entry';
     $('open-week').hidden = false;
     $('form-title').classList.remove('is-editing');
@@ -577,6 +616,8 @@
     if (t.weekOf) { openWeek(t.weekOf); return; }
     returnTo = view;
     editing = t;
+    choosingDay = false;
+    $('date-error').textContent = '';
     $('form-title').textContent = 'Change this entry';
     $('open-week').hidden = true;
     $('form-title').classList.add('is-editing');
@@ -619,7 +660,11 @@
     $('category-error').textContent = category ? '' : 'Pick what it was for.';
     if (!amount) { $('amount').focus(); return; }
     if (!category) { form.querySelector('input[name="category"]').focus(); return; }
-    if (!isDate(date)) { $('more-fields').open = true; $('date').focus(); return; }
+    if (!isDate(date) || (date > today && date !== editing?.date)) {
+      $('date-error').textContent = date > today ? 'That day has not happened yet.' : 'Pick the day.';
+      $('date').focus();
+      return;
+    }
 
     if (picked('method') === UNPAID && !editing) {
       const person = $('person').value.trim();
@@ -1192,16 +1237,14 @@
   form.addEventListener('submit', saveEntry);
   form.addEventListener('change', event => {
     if (event.target.name === 'type') setType(event.target.value);
+    if (event.target.name === 'when') pickWhen(event.target.value);
     if (event.target.name === 'method') { showPerson(); labelSave(); }
     if (event.target.name === 'category') {
       $('category-error').textContent = '';
       showStaffHint();
       $('side').value = CATEGORIES[picked('type')][event.target.value] ?? 'general';
     }
-    if (event.target.id === 'date') {
-      if (!editing && isDate(event.target.value)) setDay(event.target.value);
-      labelSave();
-    }
+    if (event.target.id === 'date') { choosingDay = true; pickDate(event.target.value); }
   });
   $('amount').addEventListener('input', () => { formatAmount($('amount')); $('amount-error').textContent = ''; labelSave(); });
   document.querySelectorAll('input[name="period"]').forEach(input => input.addEventListener('change', () => setPeriod(input.value)));
@@ -1233,8 +1276,8 @@
   $('photo-dialog').addEventListener('click', event => { if (event.target === event.currentTarget) event.currentTarget.close(); });
   $('cancel-edit').addEventListener('click', finishEdit);
   $('delete-entry').addEventListener('click', deleteEntry);
-  $('day-prev').addEventListener('click', () => setDay(addDays(day, -1)));
-  $('day-next').addEventListener('click', () => setDay(addDays(day, 1)));
+  $('day-prev').addEventListener('click', () => stepDay(addDays(day, -1)));
+  $('day-next').addEventListener('click', () => stepDay(addDays(day, 1)));
   $('till-form').addEventListener('submit', saveTill);
   $('counted').addEventListener('input', () => { formatAmount($('counted')); renderTillResult(); });
   $('search').addEventListener('input', () => { shown = PAGE_SIZE; renderEntries(); });

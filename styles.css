@@ -96,6 +96,7 @@ dialog img { display: block; max-width: 100%; max-height: calc(94dvh - 92px); ma
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 summary { width: max-content; padding: 10px 0; color: var(--ink-2); cursor: pointer; }
 summary:hover { color: var(--ink); }
+#date { margin-top: 10px; }
 .more-fields { display: grid; gap: 18px; padding-top: 8px; }
 .save { min-height: 56px; border-color: var(--tone); background: var(--tone); color: var(--on-tone); font-size: 1.125rem; font-weight: 650; }
 .save:hover { background: color-mix(in oklch, var(--tone) 88%, var(--ink)); }

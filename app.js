@@ -97,7 +97,7 @@
 
   function normalise(data) {
     // Bookings and inventory have no screen any more, but their records are kept as they are.
-    return { ...data, transactions: list(data?.transactions), bookings: list(data?.bookings), inventory: list(data?.inventory), closings: list(data?.closings), debts: list(data?.debts), staff: list(data?.staff) };
+    return { ...data, transactions: list(data?.transactions), bookings: list(data?.bookings), inventory: list(data?.inventory), closings: list(data?.closings), debts: list(data?.debts), staff: list(data?.staff), saleNotes: list(data?.saleNotes) };
   }
 
   function firstCopy() {
@@ -107,7 +107,7 @@
   }
 
   function apply(data, ops) {
-    const next = { ...data, transactions: [...data.transactions], closings: [...data.closings], bookings: [...data.bookings], debts: [...data.debts], staff: [...data.staff] };
+    const next = { ...data, transactions: [...data.transactions], closings: [...data.closings], bookings: [...data.bookings], debts: [...data.debts], staff: [...data.staff], saleNotes: [...data.saleNotes] };
     for (const op of ops) {
       const id = op.item?.id ?? op.id;
       const rows = next[op.in];
@@ -411,7 +411,7 @@
     return `<ul class="rows">${items.map(t => {
       if (t.fromBookings) {
         // Cash and QR from the booking site are separate entries, shown together under one total.
-        const key = `${t.date} ${t.category}`;
+        const key = saleKey(t);
         if (siteSales.has(key)) return '';
         siteSales.add(key);
         return siteSale(key, items.filter(x => x.fromBookings && x.date === t.date && x.category === t.category));
@@ -426,12 +426,31 @@
   const clock = hour => `${hour % 12 || 12} ${hour % 24 >= 12 ? 'PM' : 'AM'}`;
   const hourSpan = hour => (clock(hour).slice(-2) === clock(hour + 1).slice(-2) ? `${hour % 12 || 12} – ${clock(hour + 1)}` : `${clock(hour)} – ${clock(hour + 1)}`);
 
+  // Notes on court sales are kept apart from the sales, which are replaced when the booking site changes.
+  const saleKey = t => `${t.date} ${t.category}`;
+  const saleNote = key => data.saleNotes.find(n => n.id === key)?.text ?? '';
+  const noteDrafts = new Map(); // Typed but not saved, so a redraw does not lose it.
+
+  function saveSaleNote(event) {
+    const key = event.target.dataset?.saleNote;
+    if (!key) return;
+    event.preventDefault();
+    const text = event.target.querySelector('input').value.trim();
+    const old = data.saleNotes.find(n => n.id === key);
+    noteDrafts.delete(key);
+    if (text === (old?.text ?? '')) { render(); return; }
+    change([text ? { in: 'saleNotes', item: { id: key, text } } : { in: 'saleNotes', id: key }], `${text ? 'Saved' : 'Removed'} note on ${key}`);
+    toast(text ? 'Note saved.' : 'Note removed.', [old ? { in: 'saleNotes', item: old } : { in: 'saleNotes', id: key }]);
+  }
+
   function siteSale(key, group) {
+    const note = saleNote(key);
     const line = (name, amount, note = '') => `<div><dt>${esc(name)}${note ? ` <small>${esc(note)}</small>` : ''}</dt><dd>${money(amount)}</dd></div>`;
     const methods = Object.values(SITE_METHODS).map(name => [name, total(group.filter(t => t.method === name), 'income')]).filter(([, amount]) => amount);
     const hours = group.flatMap(t => list(t.hours).map(h => ({ ...h, method: t.method }))).sort((a, b) => a.hour - b.hour || (a.court ?? 0) - (b.court ?? 0));
     return `<li><details class="sale" data-sale="${esc(key)}"${openSales.has(key) ? ' open' : ''}>
-      <summary class="row"><span>${esc(short(group[0].category))}<small>From booking site</small></span><b class="is-in">+ ${money(total(group, 'income'))}</b></summary>
+      <summary class="row"><span>${esc(short(group[0].category))}<small>From booking site</small>${note ? `<small class="sale-note">${esc(note)}</small>` : ''}</span><b class="is-in">+ ${money(total(group, 'income'))}</b></summary>
+      <form class="note-form" data-sale-note="${esc(key)}"><label>Note<input maxlength="200" autocomplete="off" placeholder="Took Rs 5,000 cash home" value="${esc(noteDrafts.get(key) ?? note)}"></label><button class="button">Save note</button></form>
       <dl>${methods.map(([name, amount]) => line(name, amount)).join('')}</dl>
       ${hours.length ? `<h4>By hour</h4><dl>${hours.map(h => line(hourSpan(h.hour), h.amount, [h.court ? `Court ${h.court}` : '', h.method].filter(Boolean).join(' · '))).join('')}</dl>` : ''}
     </details></li>`;
@@ -979,7 +998,7 @@
     const query = $('search').value.trim().toLowerCase();
     const type = $('type-filter').value;
     return newestFirst(data.transactions.filter(t => (type === 'all' || (type === 'photo' ? t.photos?.length : t.type === type))
-      && (!query || [t.description, t.category, short(t.category), t.notes, t.reference, t.method, SIDES[t.ledger], t.amount].join(' ').toLowerCase().includes(query))));
+      && (!query || [t.description, t.category, short(t.category), t.notes, t.fromBookings ? saleNote(saleKey(t)) : '', t.reference, t.method, SIDES[t.ledger], t.amount].join(' ').toLowerCase().includes(query))));
   }
 
   function renderEntries() {
@@ -1001,8 +1020,11 @@
       const text = typeof value === 'string' && /^[=+\-@\t\r]/.test(value) ? `'${value}` : String(value ?? '');
       return `"${text.replaceAll('"', '""')}"`;
     };
+    // Cash and QR are separate lines here, so the sale's note goes on the first one only.
+    const noted = new Set();
+    const noteOf = t => { if (!t.fromBookings || noted.has(saleKey(t))) return ''; noted.add(saleKey(t)); return saleNote(saleKey(t)); };
     const lines = [['Date', 'In or out', 'Amount', 'What for', 'Note', 'Paid by', 'Part of business', 'Reference', 'Details'],
-      ...filtered().map(t => [t.date, t.type === 'income' ? 'In' : 'Out', Number(t.amount), short(t.category), t.description === t.category ? '' : t.description, short(t.method), SIDES[t.ledger] ?? '', t.reference, [t.weekOf ? `Whole week, ${periodName('week', t.weekOf)}` : '', t.notes].filter(Boolean).join('. ')])];
+      ...filtered().map(t => [t.date, t.type === 'income' ? 'In' : 'Out', Number(t.amount), short(t.category), t.description === t.category ? '' : t.description, short(t.method), SIDES[t.ledger] ?? '', t.reference, [t.weekOf ? `Whole week, ${periodName('week', t.weekOf)}` : '', t.notes, noteOf(t)].filter(Boolean).join('. ')])];
     const url = URL.createObjectURL(new Blob([`\ufeff${lines.map(line => line.map(cell).join(',')).join('\r\n')}`], { type: 'text/csv;charset=utf-8' }));
     const link = Object.assign(document.createElement('a'), { href: url, download: `strike-yard-${today}.csv` });
     link.click();
@@ -1346,6 +1368,9 @@
   }
 
   function render() {
+    // Drawing a list again must not take the cursor out of a note being typed.
+    const typing = document.activeElement?.closest?.('[data-sale-note]') && document.activeElement.matches('input') ? document.activeElement : null;
+    const cursor = typing && { key: typing.form.dataset.saleNote, from: typing.selectionStart, to: typing.selectionEnd };
     renderSampleNotice();
     if (view === 'today') renderDay();
     if (view === 'week') renderWeek();
@@ -1361,6 +1386,11 @@
     $('unpaid-count').textContent = owed.length;
     $('people').innerHTML = [...new Set(data.debts.map(d => d.person))].map(name => `<option value="${esc(name)}"></option>`).join('');
     if (view === 'summary') renderSummary();
+    if (cursor && !typing.isConnected) {
+      const input = document.querySelector(`main section:not([hidden]) [data-sale-note="${CSS.escape(cursor.key)}"] input`);
+      input?.focus({ preventScroll: true });
+      input?.setSelectionRange(cursor.from, cursor.to);
+    }
   }
 
   function wake() {
@@ -1443,6 +1473,11 @@
     const key = event.target.dataset?.sale;
     if (key) openSales[event.target.open ? 'add' : 'delete'](key);
   }, true);
+  document.addEventListener('submit', saveSaleNote);
+  document.addEventListener('input', event => {
+    const key = event.target.form?.dataset.saleNote;
+    if (key) noteDrafts.set(key, event.target.value);
+  });
   $('photo-input').addEventListener('change', event => { const files = [...event.target.files]; event.target.value = ''; void addPhotos(files); });
   $('photo-close').addEventListener('click', () => $('photo-dialog').close());
   $('photo-dialog').addEventListener('click', event => { if (event.target === event.currentTarget) event.currentTarget.close(); });

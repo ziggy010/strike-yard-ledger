@@ -179,6 +179,11 @@ summary:hover { color: var(--ink); }
 .sale summary::-webkit-details-marker { display: none; }
 .sale summary b::after { content: ''; display: inline-block; width: 7px; height: 7px; margin: 0 3px 3px 12px; border: solid var(--ink-2); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .sale[open] summary b::after { margin-bottom: -1px; transform: rotate(225deg); }
+.row .sale-note { color: var(--ink); }
+.note-form { display: flex; align-items: flex-end; gap: 10px; padding: 6px 8px 14px; }
+.note-form label { flex: 1; min-width: 0; font-weight: 600; }
+.note-form input { margin-top: 6px; font-weight: 400; }
+.note-form .button { min-height: 48px; }
 .sale dl { margin: 0; padding: 2px 8px 10px; }
 .sale dl div { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; }
 .sale dt { color: var(--ink-2); }

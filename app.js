@@ -382,7 +382,7 @@
 
   /* ---------- Screen state ---------- */
 
-  let view = 'today';
+  let view = 'summary';
   let today = todayKey();
   let day = today;
   let choosingDay = false; // "Another day" was tapped, so keep its date box open.
@@ -887,6 +887,7 @@
     start = first;
     document.querySelector('input[name="period"][value="week"]').checked = true;
     show('summary');
+    showPeriod();
   }
 
   /* ---------- Unpaid ---------- */
@@ -1165,29 +1166,106 @@
       : `${money(Math.abs(difference))} ${difference > 0 ? 'more' : 'less'} left over than ${isNow ? 'at this point ' : ''}${period === 'month' ? 'in ' : isNow ? '' : 'in '}${name}.`;
   }
 
+  /* The headline: everything ever added, whatever week or month is chosen below it. */
+  function renderHero() {
+    const all = data.transactions;
+    const now = all.filter(t => t.date === today && !t.weekOf);
+    const owed = unpaid().filter(d => d.type === 'income').reduce((sum, d) => sum + Number(d.amount), 0);
+    $('hero-total').textContent = all.length || loaded ? money(total(all, 'income') - total(all, 'expense')) : 'Loading…';
+    $('hero-total').classList.toggle('is-long', $('hero-total').textContent.length > 11);
+    $('hero-note').hidden = !all.length;
+    if (all.length) {
+      const first = all.reduce((least, t) => { const from = t.weekOf ?? t.date; return from < least ? from : least; }, today);
+      $('hero-note').textContent = `All money in minus all money out, since ${showDate(first, { day: 'numeric', month: 'long', year: 'numeric' })}`;
+    }
+    const facts = [['In today', total(now, 'income')], ['Out today', total(now, 'expense')], ...(owed ? [['Still owed to you', owed]] : [])];
+    $('hero-facts').innerHTML = facts.map(([name, value]) => `<div><dt>${name}</dt><dd>${money(value)}</dd></div>`).join('');
+  }
+
+  function renderFlow(items) {
+    const moneyIn = total(items, 'income'), moneyOut = total(items, 'expense'), left = moneyIn - moneyOut;
+    $('month-sums').innerHTML = `<div><dt>Money in</dt><dd class="is-in">${money(moneyIn)}</dd></div>
+      <div><dt>Money out</dt><dd class="is-out">${money(moneyOut)}</dd></div>
+      <div class="total"><dt>Left over</dt><dd>${money(left)}</dd></div>`;
+    $('share-bar').hidden = $('share-text').hidden = !moneyIn || !moneyOut;
+    if (!moneyIn || !moneyOut) return;
+    const spent = Math.min(100, moneyOut / moneyIn * 100);
+    $('share-bar').innerHTML = `<i style="width:${100 - spent}%"></i>`;
+    const kept = Math.round(100 - spent);
+    $('share-text').textContent = left < 0 ? `${money(-left)} more went out than came in.`
+      : `Out of every Rs 100 that came in, you kept ${kept < 1 ? 'less than Rs 1' : `Rs ${kept}`}.`;
+  }
+
+  /* One column for each day. A see-through slider on top gives tapping, dragging and arrow keys. */
+  let dayBars = [];
+  let pickedBar = null;
+
+  function niceTop(value) {
+    const size = 10 ** Math.floor(Math.log10(value));
+    return [1, 2, 4, 5, 10].find(step => step * size >= value) * size;
+  }
+
+  function renderDays(items) {
+    const daily = items.filter(t => !t.weekOf);
+    $('days').hidden = !daily.some(t => t.type === 'income');
+    if ($('days').hidden) return;
+    $('days-hint').hidden = daily.length === items.length;
+    dayBars = [];
+    for (let key = start; key <= endOf(period, start); key = addDays(key, 1)) {
+      const group = daily.filter(t => t.date === key);
+      dayBars.push({ key, moneyIn: total(group, 'income'), moneyOut: total(group, 'expense') });
+    }
+    const top = niceTop(Math.max(...dayBars.map(d => d.moneyIn)));
+    $('days-grid').innerHTML = [top, top / 2].map(value => `<span>${digits.format(value)}</span>`).join('');
+    $('days-columns').innerHTML = dayBars.map(d => `<span class="${d.key > today ? 'is-later' : ''}"><i style="height:${d.moneyIn / top * 100}%"></i></span>`).join('');
+    $('days-ticks').innerHTML = dayBars.map((d, i) => `<span>${period === 'week' ? showDate(d.key, { weekday: 'short' }) : i % 7 === 0 ? i + 1 : ''}</span>`).join('');
+    const past = dayBars.filter(d => d.key <= today).length;
+    $('days-pick').min = 0;
+    $('days-pick').max = past - 1;
+    const kept = dayBars.findIndex(d => d.key === pickedBar);
+    pickBar(kept >= 0 ? kept : past - 1);
+  }
+
+  function pickBar(index) {
+    const at = Math.max(0, Math.min(index, Number($('days-pick').max)));
+    const d = dayBars[at];
+    pickedBar = d.key;
+    const text = `${showDate(d.key, { weekday: 'short', day: 'numeric', month: 'short' })}: ${money(d.moneyIn)} in, ${money(d.moneyOut)} out`;
+    $('days-pick').value = at;
+    $('days-pick').setAttribute('aria-valuetext', text);
+    $('days-read').textContent = text;
+    [...$('days-columns').children].forEach((column, i) => column.classList.toggle('is-picked', i === at));
+  }
+
+  function pointAtBar(event) {
+    const box = $('days-columns').getBoundingClientRect();
+    pickBar(Math.floor((event.clientX - box.left) / box.width * dayBars.length));
+  }
+
   function renderWeekdays(items) {
     const income = items.filter(t => t.type === 'income' && !t.weekOf);
-    const weekly = period === 'week';
-    $('weekdays').hidden = weekly ? !income.length : new Set(income.map(t => t.date)).size < 7;
+    $('weekdays').hidden = period === 'week' || new Set(income.map(t => t.date)).size < 7;
     if ($('weekdays').hidden) return;
-    $('weekday-title').textContent = weekly ? 'Day by day' : 'Busiest days';
-    $('weekday-hint').textContent = weekly ? `Money in each day.${items.some(t => t.weekOf) ? ' Whole-week totals are not included.' : ''}` : 'Average money in for each day of the week this month.';
+    $('weekday-title').textContent = 'Busiest days';
+    $('weekday-hint').textContent = 'Average money in for each day of the week this month.';
     const days = Array.from({ length: 7 }, () => ({ sum: 0, count: 0 }));
     for (let key = start; key <= endOf(period, start) && key <= today; key = addDays(key, 1)) days[utc(key).getUTCDay()].count++;
     income.forEach(t => { days[utc(t.date).getUTCDay()].sum += Number(t.amount); });
-    const values = days.map(d => (weekly ? d.sum : d.count ? d.sum / d.count : 0));
+    const values = days.map(d => (d.count ? d.sum / d.count : 0));
     const most = Math.max(...values, 1);
     $('weekday-list').innerHTML = values.map((value, i) => `<div class="weekday"><span>${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][i]}</span><i style="width:${value / most * 100}%"></i><b>${money(Math.round(value))}</b></div>`).join('');
   }
 
   function renderSummary() {
+    renderHero();
     const side = $('side-filter').value;
     const all = data.transactions.filter(t => side === 'all' || t.ledger === side);
     const end = endOf(period, start);
     const items = between(all, start, end);
     $('month-title').textContent = periodName(period, start);
     $('month-next').disabled = start >= startOf(period, today);
-    $('month-sums').innerHTML = sums(items);
+    renderFlow(items);
+    renderDays(items);
     $('week-note-shown').textContent = period === 'week' ? weekNote(start) : '';
     $('week-note-shown').hidden = !$('week-note-shown').textContent;
     $('summary-week').hidden = period !== 'week';
@@ -1246,6 +1324,16 @@
     $('toast-text').textContent = text;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { $('toast').hidden = true; }, 7000);
+  }
+
+  const showPeriod = () => $('period-head').scrollIntoView();
+
+  function startAdding(type) {
+    show('today');
+    // An amount half typed is kept, but always on the side that was pressed.
+    if (!$('amount').value) { setDay(today); resetForm(type); }
+    else if (picked('type') !== type) setType(type);
+    $('amount').focus();
   }
 
   function show(next, keepScroll = false) {
@@ -1310,7 +1398,9 @@
     if (event.target.id === 'change-staff') openStaffForm(personOpen());
     if (event.target.id === 'remove-staff') removeStaff();
     const pick = event.target.closest('[data-start]');
-    if (pick) { start = pick.dataset.start; renderSummary(); window.scrollTo(0, 0); }
+    if (pick) { start = pick.dataset.start; renderSummary(); showPeriod(); }
+    const add = event.target.closest('[data-add]');
+    if (add) startAdding(add.dataset.add);
   });
   form.addEventListener('submit', saveEntry);
   form.addEventListener('change', event => {
@@ -1369,6 +1459,12 @@
   $('month-prev').addEventListener('click', () => { start = shift(period, start, -1); renderSummary(); });
   $('month-next').addEventListener('click', () => { start = shift(period, start, 1); renderSummary(); });
   $('side-filter').addEventListener('change', renderSummary);
+  let pointing = false; // While a finger or mouse is down, its position says which day, not the slider.
+  $('days-pick').addEventListener('pointerdown', event => { pointing = true; pointAtBar(event); });
+  $('days-pick').addEventListener('pointermove', pointAtBar);
+  ['pointerup', 'pointercancel'].forEach(name => window.addEventListener(name, () => { setTimeout(() => { pointing = false; }); }));
+  $('days-pick').addEventListener('input', event => { if (pointing) pickBar(dayBars.findIndex(d => d.key === pickedBar)); else pickBar(Number(event.target.value)); });
+  $('days-open').addEventListener('click', () => { const key = pickedBar; show('today'); setDay(key); document.querySelector('.day').scrollIntoView(); });
   $('remove-samples').addEventListener('click', removeSamples);
   $('undo').addEventListener('click', () => { $('toast').hidden = true; tillDay = null; change(undoOps, 'Undid last change'); });
   document.addEventListener('visibilitychange', wake);

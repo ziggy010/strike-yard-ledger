@@ -17,7 +17,7 @@
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
   <meta name="apple-mobile-web-app-title" content="Strike Yard">
-  <link rel="stylesheet" href="styles.css?v=795086aac8">
+  <link rel="stylesheet" href="styles.css?v=e74748e08f">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -25,11 +25,11 @@
   <header class="top">
     <strong class="brand">Strike Yard</strong>
     <nav class="tabs" aria-label="Screens">
-      <button type="button" data-view="today" aria-current="page">Today</button>
+      <button type="button" data-view="summary" aria-current="page">Home</button>
+      <button type="button" data-view="today">Today</button>
       <button type="button" data-view="entries">Entries</button>
       <button type="button" data-view="unpaid">Unpaid <span class="count" id="unpaid-count" hidden></span></button>
       <button type="button" data-view="staff">Staff <span class="count" id="staff-count" hidden></span></button>
-      <button type="button" data-view="summary">Summary</button>
     </nav>
     <div class="sync" id="sync" role="status"></div>
   </header>
@@ -45,7 +45,7 @@
       <div class="chips" id="bill-list"></div>
     </div>
 
-    <section class="view today" id="view-today">
+    <section class="view today" id="view-today" hidden>
       <form class="entry" id="entry-form" data-type="income" novalidate>
         <div class="form-head">
           <h1 id="form-title">Add an entry</h1>
@@ -232,9 +232,20 @@
       <div id="staff-list"></div>
     </section>
 
-    <section class="view" id="view-summary" hidden>
-      <div class="view-head">
-        <h1 class="sr-only">Summary</h1>
+    <section class="view" id="view-summary">
+      <h1 class="sr-only">Home</h1>
+      <div class="hero">
+        <svg class="court" viewBox="0 0 400 240" preserveAspectRatio="xMaxYMid" aria-hidden="true"><path d="M200 0V240M400 40A80 80 0 0 0 400 200"/><circle cx="200" cy="120" r="56"/><circle class="spot" cx="200" cy="120" r="4"/></svg>
+        <p class="hero-label">Left over so far</p>
+        <p class="hero-total" id="hero-total"></p>
+        <p class="hero-note" id="hero-note"></p>
+        <dl class="hero-facts" id="hero-facts"></dl>
+        <div class="hero-actions">
+          <button type="button" data-add="income">Add money in</button>
+          <button type="button" data-add="expense">Add money out</button>
+        </div>
+      </div>
+      <div class="view-head" id="period-head">
         <fieldset class="switch small">
           <legend class="sr-only">Show by week or month</legend>
           <label><input type="radio" name="period" value="week"><span>Week</span></label>
@@ -251,11 +262,24 @@
           <option value="garden">Beer garden only</option>
         </select>
       </div>
-      <dl class="sums large" id="month-sums"></dl>
+      <dl class="flow" id="month-sums"></dl>
+      <div class="share-bar" id="share-bar" aria-hidden="true" hidden></div>
+      <p class="share-text" id="share-text" hidden></p>
       <p class="week-note" id="week-note-shown" hidden></p>
       <button type="button" class="button week-button" id="summary-week" hidden></button>
       <p class="hint" id="compare" hidden></p>
       <p class="hint" id="shared-hint" hidden></p>
+      <div class="days" id="days" hidden>
+        <h3>Money in, day by day</h3>
+        <p class="days-read"><span id="days-read" aria-hidden="true"></span> <button type="button" class="link" id="days-open">See this day</button></p>
+        <div class="plot">
+          <div class="grid" id="days-grid" aria-hidden="true"></div>
+          <div class="columns" id="days-columns" aria-hidden="true"></div>
+          <input type="range" id="days-pick" aria-label="Choose a day">
+        </div>
+        <div class="ticks" id="days-ticks" aria-hidden="true"></div>
+        <p class="hint" id="days-hint" hidden>Whole-week totals are not in this chart.</p>
+      </div>
       <div class="breakdown">
         <div><h3>Where it came from</h3><div id="in-list"></div></div>
         <div><h3>Where it went</h3><div id="out-list"></div></div>
@@ -283,6 +307,6 @@
 
   <div class="toast" id="toast" hidden><span id="toast-text" role="status"></span><button type="button" id="undo">Undo</button></div>
   <script src="cloud-store.js?v=e6a3dafca9"></script>
-  <script src="app.js?v=1f6f37c05a"></script>
+  <script src="app.js?v=f438d6fc64"></script>
 </body>
 </html>

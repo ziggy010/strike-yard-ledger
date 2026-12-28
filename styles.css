@@ -110,6 +110,46 @@ summary:hover { color: var(--ink); }
 .stepper button:disabled { opacity: .35; cursor: default; }
 .day .stepper h2 { flex: 1; min-width: 0; }
 
+.hero { --pitch: oklch(38% .085 158); position: relative; overflow: hidden; margin-bottom: 40px; padding: 32px; border-radius: 18px; background: var(--pitch); color: oklch(98% .012 158); }
+.hero > :not(.court) { position: relative; }
+.court { position: absolute; top: 0; right: 0; height: 100%; fill: none; stroke: oklch(98% .012 158 / .13); stroke-width: 2; }
+.court .spot { fill: oklch(98% .012 158 / .13); stroke: none; }
+.hero-label { font-size: 1.125rem; font-weight: 600; }
+.hero-total { margin: 4px 0 6px; font-size: 4rem; line-height: 1.05; font-weight: 720; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.hero-note { max-width: 44ch; color: oklch(90% .035 158); }
+.hero-facts { display: flex; flex-wrap: wrap; gap: 14px 40px; margin: 28px 0; }
+.hero-facts dt { color: oklch(90% .035 158); font-size: .9375rem; }
+.hero-facts dd { font-size: 1.25rem; font-weight: 650; }
+.hero-actions { display: flex; gap: 10px; }
+.hero-actions button { min-height: 52px; padding: 0 24px; border: 1px solid oklch(98% .012 158); border-radius: var(--radius); background: oklch(98% .012 158); color: oklch(28% .07 158); font-weight: 650; transition: background 150ms var(--ease); }
+.hero-actions button:hover { background: oklch(91% .035 158); }
+.hero-actions button + button { border-color: oklch(98% .012 158 / .65); background: var(--pitch); color: inherit; }
+.hero-actions button + button:hover { background: oklch(44% .085 158); }
+.hero-actions button:active { transform: translateY(1px); }
+.hero :focus-visible { outline-color: oklch(98% .012 158); }
+
+.flow { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 16px 32px; margin: 28px 0 18px; }
+.flow dt { color: var(--ink-2); }
+.flow dd { font-size: 2rem; line-height: 1.2; font-weight: 680; letter-spacing: -.02em; }
+.share-bar { height: 12px; border-radius: 6px; background: var(--line); overflow: hidden; }
+.share-bar i { display: block; height: 100%; border-radius: 6px; background: var(--in); }
+.share-text { margin: 10px 0 20px; }
+
+.days { margin: 40px 0; }
+.days-read { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; min-height: 44px; color: var(--ink-2); }
+.plot { position: relative; height: 190px; margin-top: 8px; border-bottom: 1px solid var(--control-line); }
+.grid { position: absolute; inset: 0; display: grid; grid-template-rows: 1fr 1fr; }
+.grid span { border-top: 1px solid var(--line); color: var(--ink-2); font-size: .8125rem; line-height: 1.4; }
+.columns, .ticks { display: flex; margin-left: 56px; }
+.columns { position: absolute; inset: 0 0 0 0; }
+.columns span { flex: 1; display: flex; align-items: flex-end; justify-content: center; padding: 0 1px; border-radius: 4px 4px 0 0; }
+.columns i { width: 100%; max-width: 24px; border-radius: 4px 4px 0 0; background: var(--in); opacity: .6; }
+.columns .is-picked { background: var(--sunk); }
+.columns .is-picked i { opacity: 1; }
+.plot input[type=range] { position: absolute; inset: 0 0 0 56px; width: calc(100% - 56px); height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; touch-action: pan-y; }
+.plot:has(input:focus-visible) { outline: 3px solid color-mix(in oklch, var(--in) 65%, transparent); outline-offset: 4px; }
+.ticks span { flex: 1; width: 0; display: flex; justify-content: center; padding-top: 6px; color: var(--ink-2); font-size: .8125rem; white-space: nowrap; }
+
 /* Sums, laid out like the bottom of a receipt */
 .sums { margin: 20px 0 28px; }
 .sums > div { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; }
@@ -249,6 +289,17 @@ tr.is-current button { font-weight: 700; }
   .notice { flex-direction: column; align-items: stretch; margin-bottom: 20px; }
   .filters { grid-template-columns: 1fr 130px; }
   .breakdown { grid-template-columns: minmax(0, 1fr); }
+  .hero { margin-bottom: 28px; padding: 24px 20px 20px; }
+  .hero-total { font-size: 3rem; }
+  .hero-total.is-long { font-size: 2.375rem; }
+  .court { right: -190px; }
+  .hero-facts { gap: 12px 28px; margin: 22px 0; }
+  .hero-actions button { flex: 1; padding: 0 8px; }
+  .flow { grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 20px; }
+  .flow dd { font-size: 1.5rem; }
+  .flow .total { grid-column: 1 / -1; grid-row: 1; }
+  .flow .total dd { font-size: 2.125rem; }
+  .plot { height: 160px; }
   #view-summary .view-head { flex-direction: column; align-items: stretch; }
   #view-summary .view-head h2 { flex: 1; min-width: 0; }
   #view-summary .view-head select { width: 100%; }

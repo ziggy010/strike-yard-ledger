@@ -135,6 +135,17 @@ summary:hover { color: var(--ink); }
 .row > span { min-width: 0; overflow-wrap: anywhere; }
 .row small { display: block; }
 .row b { flex: none; font-weight: 600; white-space: nowrap; }
+.sale summary { width: 100%; color: inherit; list-style: none; }
+.sale summary::-webkit-details-marker { display: none; }
+.sale summary b::after { content: ''; display: inline-block; width: 7px; height: 7px; margin: 0 3px 3px 12px; border: solid var(--ink-2); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.sale[open] summary b::after { margin-bottom: -1px; transform: rotate(225deg); }
+.sale dl { margin: 0; padding: 2px 8px 10px; }
+.sale dl div { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; }
+.sale dt { color: var(--ink-2); }
+.sale dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sale small { margin-left: 6px; }
+.sale summary small { margin-left: 0; }
+.sale h4 { margin: 0; padding: 10px 8px 2px; border-top: 1px solid var(--line); font-size: .9375rem; }
 .empty { padding: 20px 0; color: var(--ink-2); }
 .day-head { display: flex; justify-content: space-between; gap: 16px; padding: 28px 8px 8px; border-bottom: 1px solid var(--ink); }
 .day-head span { color: var(--ink-2); }

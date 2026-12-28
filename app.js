@@ -241,16 +241,16 @@
 
     const ops = [];
     const old = new Map(data.transactions.filter(t => t.fromBookings && t.date >= from && t.date <= to).map(t => [t.id, t]));
-    for (const { date, kind, method, amount } of lines) {
+    for (const { date, kind, method, amount, hours = [] } of lines) {
       const category = SITE_KINDS[kind];
       if (!category || !SITE_METHODS[method] || !isDate(date) || date < from || date > to || !(amount > 0)) continue;
       const id = `b${date}-${kind}-${method}`;
       const known = old.get(id);
       old.delete(id);
-      if (known?.amount === amount) continue;
+      if (known?.amount === amount && JSON.stringify(known.hours ?? []) === JSON.stringify(hours)) continue;
       ops.push({ in: 'transactions', item: {
         id, date, type: 'income', category, description: category, amount, method: SITE_METHODS[method],
-        ledger: CATEGORIES.income[category], reference: '', notes: 'From booking site', fromBookings: true,
+        ledger: CATEGORIES.income[category], reference: '', notes: 'From booking site', fromBookings: true, hours,
       } });
     }
     for (const id of old.keys()) ops.push({ in: 'transactions', id });
@@ -407,11 +407,34 @@
     // A week's note is kept on each of its entries, but one mention in a list is enough.
     const noted = new Set();
     const noteOf = t => { if (t.weekOf && noted.has(t.weekOf)) return ''; if (t.weekOf && t.notes) noted.add(t.weekOf); return t.notes; };
+    const siteSales = new Set();
     return `<ul class="rows">${items.map(t => {
+      if (t.fromBookings) {
+        // Cash and QR from the booking site are separate entries, shown together under one total.
+        const key = `${t.date} ${t.category}`;
+        if (siteSales.has(key)) return '';
+        siteSales.add(key);
+        return siteSale(key, items.filter(x => x.fromBookings && x.date === t.date && x.category === t.category));
+      }
       const title = !t.description || t.description === t.category ? short(t.category) : t.description;
       const detail = [t.weekOf ? `Whole week, ${periodName('week', t.weekOf)}` : '', title === short(t.category) ? '' : short(t.category), short(t.method), t.photos?.length ? 'Photo' : '', noteOf(t), t.reference].filter(Boolean).join(' · ');
       return `<li><button type="button" class="row" data-edit="${esc(t.id)}"><span>${esc(title)}<small>${esc(detail)}</small></span><b class="${t.type === 'income' ? 'is-in' : 'is-out'}">${signed(t)}</b></button></li>`;
     }).join('')}</ul>`;
+  }
+
+  const openSales = new Set(); // Kept open when the list is drawn again.
+  const clock = hour => `${hour % 12 || 12} ${hour % 24 >= 12 ? 'PM' : 'AM'}`;
+  const hourSpan = hour => (clock(hour).slice(-2) === clock(hour + 1).slice(-2) ? `${hour % 12 || 12} – ${clock(hour + 1)}` : `${clock(hour)} – ${clock(hour + 1)}`);
+
+  function siteSale(key, group) {
+    const line = (name, amount, note = '') => `<div><dt>${esc(name)}${note ? ` <small>${esc(note)}</small>` : ''}</dt><dd>${money(amount)}</dd></div>`;
+    const methods = Object.values(SITE_METHODS).map(name => [name, total(group.filter(t => t.method === name), 'income')]).filter(([, amount]) => amount);
+    const hours = group.flatMap(t => list(t.hours).map(h => ({ ...h, method: t.method }))).sort((a, b) => a.hour - b.hour || (a.court ?? 0) - (b.court ?? 0));
+    return `<li><details class="sale" data-sale="${esc(key)}"${openSales.has(key) ? ' open' : ''}>
+      <summary class="row"><span>${esc(short(group[0].category))}<small>From booking site</small></span><b class="is-in">+ ${money(total(group, 'income'))}</b></summary>
+      <dl>${methods.map(([name, amount]) => line(name, amount)).join('')}</dl>
+      ${hours.length ? `<h4>By hour</h4><dl>${hours.map(h => line(hourSpan(h.hour), h.amount, [h.court ? `Court ${h.court}` : '', h.method].filter(Boolean).join(' · '))).join('')}</dl>` : ''}
+    </details></li>`;
   }
 
   function sums(items) {
@@ -1326,6 +1349,10 @@
   $('view-unpaid').addEventListener('input', event => { if (event.target.id === 'settle-amount') { formatAmount(event.target); $('settle-error').textContent = ''; } });
   $('add-unpaid').addEventListener('click', () => { show('today'); resetForm(); setMethod(UNPAID); labelSave(); $('amount').focus(); });
   $('share').addEventListener('click', shareDay);
+  document.addEventListener('toggle', event => {
+    const key = event.target.dataset?.sale;
+    if (key) openSales[event.target.open ? 'add' : 'delete'](key);
+  }, true);
   $('photo-input').addEventListener('change', event => { const files = [...event.target.files]; event.target.value = ''; void addPhotos(files); });
   $('photo-close').addEventListener('click', () => $('photo-dialog').close());
   $('photo-dialog').addEventListener('click', event => { if (event.target === event.currentTarget) event.currentTarget.close(); });
